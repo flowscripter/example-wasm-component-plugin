@@ -1,42 +1,53 @@
-import { afterAll, describe, expect, spyOn, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { describe, expect, spyOn, test } from "bun:test";
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import type { ComponentPlugin, DatastoreExtensionDescriptor } from "@flowscripter/plugin-api";
+import { createRuntime } from "@flowscripter/runtime";
+import type { ChecksumDatastore } from "../index.ts";
 
+// Needs `bun run build` first: it checks the published dist/browser output.
 describe("Browser Bundle Tests", async () => {
-  const outdir = await mkdtemp(join(tmpdir(), "browser-bundle-"));
-  const result = await Bun.build({
-    entrypoints: [join(import.meta.dir, "..", "index.ts")],
-    target: "browser",
-    outdir,
+  const outdir = join(import.meta.dir, "..", "dist", "browser");
+  const build = Bun.spawnSync(["bun", "run", "build:browser"], {
+    cwd: join(import.meta.dir, ".."),
+  });
+  const files = await readdir(outdir);
+  const wasm = files.filter((file) => file.endsWith(".wasm"));
+
+  test("dist/browser has the bundle and the .wasm side by side", async () => {
+    expect(build.exitCode).toBe(0);
+    expect(files).toContain("index.js");
+    expect(wasm).toHaveLength(1);
+    const source = await Bun.file(join(outdir, "index.js")).text();
+    expect(source).toContain(`"./${wasm[0]}"`);
+    expect(source).toContain('from "@flowscripter/plugin-api"');
+    expect(source).not.toContain("Bun.");
   });
 
-  afterAll(async () => {
-    await rm(outdir, { recursive: true, force: true });
-  });
-
-  test("copies the WASM beside the bundle and has no Bun references", async () => {
-    expect(result.success).toBe(true);
-    const entry = result.outputs.find((output) => output.kind === "entry-point");
-    const wasm = result.outputs.find((output) => output.path.endsWith(".wasm"));
-    expect(entry).toBeDefined();
-    expect(wasm).toBeDefined();
-    expect(await entry!.text()).not.toContain("Bun.");
-  });
-
-  test("loads the WASM relative to the bundle by streaming it", async () => {
-    const entry = result.outputs.find((output) => output.kind === "entry-point");
-    const info = spyOn(console, "info");
+  test("the bundle's datastore loads the .wasm beside it by streaming", async () => {
     const streaming = spyOn(WebAssembly, "instantiateStreaming");
+    const runtime = createRuntime({
+      logger: { debug() {}, info() {}, warn() {}, error() {} },
+    });
     try {
-      const bundle = await import(pathToFileURL(entry!.path).href);
-      await bundle.world();
-      expect(info).toHaveBeenCalledWith("World 6");
+      const bundle = await import(pathToFileURL(join(outdir, "index.js")).href);
+      const plugin = bundle.default as ComponentPlugin;
+      const descriptor = plugin.extensionDescriptors[0] as DatastoreExtensionDescriptor;
+      const factory = await descriptor.factory.create();
+      const datastore = (await factory.create(runtime.context, {
+        seed: { check: "123456789" },
+      })) as ChecksumDatastore;
+      runtime.registerComponent("checksums", datastore, "datastore");
       expect(streaming).toHaveBeenCalledTimes(1);
+      const response = streaming.mock.calls[0]![0] as Response;
+      expect(response.url).toEndWith(`/dist/browser/${wasm[0]}`);
+      for await (const entry of datastore.getAllDataEntries()) {
+        expect(entry).toMatchObject({ name: "check", crc32: 0xcbf43926 });
+      }
     } finally {
-      info.mockRestore();
       streaming.mockRestore();
+      await runtime.dispose();
     }
   });
 });
