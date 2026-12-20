@@ -1,0 +1,58 @@
+{
+  "name": "@flowscripter/template-bun-wasm-rust-library",
+  "version": "1.3.56",
+  "description": "Project template for a Rust library compiled to WASM exposed as a Bun module",
+  "keywords": [
+    "bun",
+    "example",
+    "library",
+    "rust",
+    "template",
+    "wasm"
+  ],
+  "homepage": "https://github.com/flowscripter/template-bun-wasm-rust-library#readme",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/flowscripter/template-bun-wasm-rust-library.git"
+  },
+  "files": [
+    "dist",
+    "src/**/*",
+    "pkg/**/*",
+    "index.ts",
+    "README.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "main": "dist/index.js",
+  "module": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "bun": "./index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "wasm-pack build --target web --release --no-pack && rm pkg/.gitignore && rm pkg/flowscripter_template_bun_wasm_rust_library_bg.wasm.d.ts && tsc -p tsconfig.build.json && mkdir -p dist/pkg && cp pkg/*.js pkg/*.wasm pkg/*.d.ts dist/pkg/"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "oxfmt": "0.83.0",
+    "oxlint": "1.98.0"
+  },
+  "peerDependencies": {
+    "typescript": "^7.0.2"
+  },
+  "typedocOptions": {
+    "readme": "none",
+    "exclude": [
+      "tests/**"
+    ]
+  }
+}
