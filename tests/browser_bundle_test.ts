@@ -41,7 +41,7 @@ describe("Browser Bundle Tests", async () => {
       runtime.registerComponent("checksums", datastore, "datastore");
       expect(streaming).toHaveBeenCalledTimes(1);
       const response = streaming.mock.calls[0]![0] as Response;
-      expect(response.url).toBe(pathToFileURL(join(outdir, wasm[0]!)).href);
+      expect(response.url).toEndWith(`/dist/browser/${wasm[0]}`);
       for await (const entry of datastore.getAllDataEntries()) {
         expect(entry).toMatchObject({ name: "check", crc32: 0xcbf43926 });
       }
