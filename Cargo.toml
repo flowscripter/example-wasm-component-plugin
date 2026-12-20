@@ -1,19 +1,19 @@
 [package]
-name = "flowscripter_template_bun_wasm_rust_library"
-version = "1.0.26"
+name = "flowscripter_example_wasm_component_plugin"
+version = "0.0.0"
 edition = "2021"
-description = "Project template for a Rust library compiled to WASM exposed as a Bun module"
+description = "Example Flowscripter component plugin whose datastore state lives in Rust compiled to WASM"
 homepage = "https://github.com/flowscripter"
 license = "MIT"
-repository = "https://github.com/flowscripter/template-bun-wasm-rust-library"
+repository = "https://github.com/flowscripter/example-wasm-component-plugin"
 exclude = [".github/"]
+publish = false
 
 [lib]
 crate-type = ["cdylib", "lib"]
 
 [dependencies]
 wasm-bindgen = "0.2.130"
-flowscripter_template_rust_library = "1.1.48"
 
 [dev-dependencies]
 wasm-bindgen-test = "0.3.80"
