@@ -36,6 +36,14 @@ export interface ChecksumDatastore extends Datastore {
   getAllDataEntries(): AsyncIterable<ChecksumEntry>;
 }
 
+/**
+ * Handle every {@link ChecksumEntry} carries as its `modelHandle`. A host that resolves entry
+ * models registers {@link checksumModel} under it: `runtime.registerComponent(CHECKSUM_MODEL_HANDLE,
+ * checksumModel, "dataModel")`.
+ */
+export const CHECKSUM_MODEL_HANDLE = "@flowscripter/example-wasm-component-plugin#checksumModel";
+
+/** The data model of every {@link ChecksumEntry}. */
 export const checksumModel: DataModel = { config: undefined };
 
 function isConfig(value: unknown): value is ChecksumConfig {
@@ -67,10 +75,14 @@ export const checksumDatastoreFactory: ComponentFactory<ChecksumConfig, Checksum
       async *getAllDataEntries() {
         const count = store.len();
         for (let i = 0; i < count; i++) {
-          yield { model: checksumModel, name: store.name(i), crc32: store.checksum(i) >>> 0 };
+          yield {
+            modelHandle: CHECKSUM_MODEL_HANDLE,
+            name: store.name(i),
+            crc32: store.checksum(i) >>> 0,
+          };
         }
       },
-      dispose() {
+      async dispose() {
         if (!freed) store.free();
         freed = true;
       },
