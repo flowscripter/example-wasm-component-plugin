@@ -1,6 +1,6 @@
 {
   "name": "@flowscripter/example-wasm-component-plugin",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "Example Flowscripter component plugin whose datastore state lives in Rust compiled to WASM",
   "keywords": [
     "bun",
