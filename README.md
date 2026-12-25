@@ -19,7 +19,10 @@ The default export is a plugin with one [`FLOWSCRIPTER_DATASTORE`](https://flows
 ```typescript
 import { createRuntime } from "@flowscripter/runtime";
 import type { DatastoreExtensionDescriptor } from "@flowscripter/plugin-api";
-import plugin from "@flowscripter/example-wasm-component-plugin";
+import plugin, {
+  CHECKSUM_MODEL_HANDLE,
+  checksumModel,
+} from "@flowscripter/example-wasm-component-plugin";
 
 const runtime = createRuntime({
   config: { components: { checksums: { seed: { check: "123456789" } } } },
@@ -31,13 +34,17 @@ const datastore = await factory.create(
   runtime.getComponentConfig("checksums") ?? factory.defaultConfig,
 );
 runtime.registerComponent("checksums", datastore, "datastore");
+runtime.registerComponent(CHECKSUM_MODEL_HANDLE, checksumModel, "dataModel");
 
 for await (const entry of datastore.getAllDataEntries()) {
-  console.info(entry); // { name: "check", crc32: 3421780262, model: ... }
+  console.info(entry); // { modelHandle: CHECKSUM_MODEL_HANDLE, name: "check", crc32: 3421780262 }
+  await runtime.context.registry.getDataModel(entry.modelHandle); // checksumModel
 }
 
 await runtime.dispose(); // frees the WASM state
 ```
+
+Entries are plain, structured-cloneable values. Each carries `modelHandle`, the handle of its data model, rather than the model itself, so a host that wants to resolve it registers [`checksumModel`](https://flowscripter.github.io/example-wasm-component-plugin/variables/checksumModel.html) under [`CHECKSUM_MODEL_HANDLE`](https://flowscripter.github.io/example-wasm-component-plugin/variables/CHECKSUM_MODEL_HANDLE.html) as above.
 
 A host that loads plugins with dynamic-plugin-framework finds the same plugin through the `flowscripter-plugin` key in `package.json`.
 
@@ -82,8 +89,8 @@ Generate HTML API documentation:
 The plugin is the example of a component plugin with native state for browser and Bun hosts:
 
 - `src/lib.rs` holds `ChecksumStore`, a list of names and their CRC-32 checksums in WASM linear memory, exported with wasm-bindgen.
-- `src/lib.ts` wraps it in a [`Datastore`](https://flowscripter.github.io/plugin-api/interfaces/Datastore.html) component. The component's config is `{ seed: { <name>: <text> } }`, and each entry is the CRC-32 of the text's UTF-8 bytes. A config of any other shape is rejected with a [`ComponentConfigError`](https://flowscripter.github.io/plugin-api/classes/ComponentConfigError.html) naming the `seed` field. `add(name, bytes)` stores and returns the checksum of more bytes.
-- `index.ts` default-exports the plugin, built with [`createComponentPlugin`](https://flowscripter.github.io/plugin-api/functions/createComponentPlugin.html). It declares `sharedModules: { "@flowscripter/plugin-api": "^2.2.0" }`, the same range as its `peerDependencies` and its `pluginData.pluginApiVersion`, so a host checks its plugin-api version before using it.
+- `src/lib.ts` wraps it in a [`Datastore`](https://flowscripter.github.io/plugin-api/interfaces/Datastore.html) component. The component's config is `{ seed: { <name>: <text> } }`, and each entry is the CRC-32 of the text's UTF-8 bytes. A config of any other shape is rejected with a [`ComponentConfigError`](https://flowscripter.github.io/plugin-api/classes/ComponentConfigError.html) naming the `seed` field. `add(name, bytes)` stores and returns the checksum of more bytes. Entries carry `modelHandle: CHECKSUM_MODEL_HANDLE` ([ADR 0002](design/adr/0002-entry-model-handle.md)).
+- `index.ts` default-exports the plugin, built with [`createComponentPlugin`](https://flowscripter.github.io/plugin-api/functions/createComponentPlugin.html). It declares `sharedModules: { "@flowscripter/plugin-api": "^3.0.0" }`, the same range as its `peerDependencies` and its `pluginData.pluginApiVersion`, so a host checks its plugin-api version before using it.
 
 ### Browser Bundle
 
@@ -104,7 +111,7 @@ A browser host serves both files from the same directory and loads `index.js` by
 
 ### Freeing WASM Memory
 
-wasm-bindgen structs are not freed by garbage collection. The datastore's `dispose()` calls `ChecksumStore.free()` once, so `runtime.dispose()` frees the WASM state, and any later call on the datastore throws.
+wasm-bindgen structs are not freed by garbage collection. The datastore's async `dispose()` calls `ChecksumStore.free()` once, so `runtime.dispose()` frees the WASM state, and any later call on the datastore throws.
 
 ### API
 

@@ -10,7 +10,7 @@ import type {
   RuntimeContext,
 } from "@flowscripter/plugin-api";
 import { createRuntime } from "@flowscripter/runtime";
-import plugin, { PLUGIN_API_RANGE } from "../index.ts";
+import plugin, { CHECKSUM_MODEL_HANDLE, checksumModel, PLUGIN_API_RANGE } from "../index.ts";
 import type { ChecksumDatastore, ChecksumEntry } from "../index.ts";
 
 const silentLogger: Logger = { debug() {}, info() {}, warn() {}, error() {} };
@@ -54,7 +54,7 @@ describe("Plugin Tests", () => {
     }
   });
 
-  test("registers with the runtime, reads CRC-32 values back and is freed by dispose()", async () => {
+  test("registers with the runtime, resolves by handle, reads CRC-32 values back and is freed by dispose()", async () => {
     const runtime = createRuntime({
       config: { components: { checksums: { seed: { check: "123456789", empty: "" } } } },
       logger: silentLogger,
@@ -63,11 +63,17 @@ describe("Plugin Tests", () => {
     const config = runtime.getComponentConfig("checksums") ?? factory.defaultConfig;
     const datastore = (await factory.create(runtime.context, config)) as ChecksumDatastore;
     runtime.registerComponent("checksums", datastore, "datastore");
+    runtime.registerComponent(CHECKSUM_MODEL_HANDLE, checksumModel, "dataModel");
 
     expect(datastore.add("added", new TextEncoder().encode("hello world"))).toBe(0x0d4a1185);
 
-    const registered = new Map(runtime.context.datastoreManager.getAll());
-    expect(registered.get("checksums")).toBe(datastore);
+    const handles = [];
+    for await (const handle of runtime.context.datastoreManager.getAll()) handles.push(handle);
+    expect(handles).toContainEqual({ handle: "checksums", kind: "datastore" });
+    expect(await runtime.context.datastoreManager.get("checksums")).toBe(datastore);
+    for await (const entry of datastore.getAllDataEntries()) {
+      expect(await runtime.context.registry.getDataModel(entry.modelHandle)).toBe(checksumModel);
+    }
     expect(await entriesOf(datastore)).toEqual({
       check: 0xcbf43926,
       empty: 0,
@@ -78,7 +84,7 @@ describe("Plugin Tests", () => {
     expect(() => datastore.add("late", new Uint8Array())).toThrow();
   });
 
-  test("entries carry the checksum data model", async () => {
+  test("entries carry the checksum data model handle and are structured-cloneable", async () => {
     const factory = await datastoreFactory();
     const datastore = (await factory.create({} as RuntimeContext, {
       seed: { a: "a" },
@@ -87,17 +93,18 @@ describe("Plugin Tests", () => {
       const entries: ChecksumEntry[] = [];
       for await (const entry of datastore.getAllDataEntries()) entries.push(entry);
       expect(entries).toHaveLength(1);
-      expect(entries[0]!.model).toEqual({ config: undefined });
+      expect(entries[0]!.modelHandle).toBe(CHECKSUM_MODEL_HANDLE);
+      expect(structuredClone(entries[0])).toEqual(entries[0]!);
     } finally {
-      datastore.dispose?.();
+      await datastore.dispose?.();
     }
   });
 
   test("dispose() can be called more than once", async () => {
     const factory = await datastoreFactory();
     const datastore = await factory.create({} as RuntimeContext, factory.defaultConfig);
-    datastore.dispose?.();
-    expect(() => datastore.dispose?.()).not.toThrow();
+    await datastore.dispose?.();
+    await expect(datastore.dispose?.()).resolves.toBeUndefined();
   });
 
   test.each([undefined, null, "seed", {}, { seed: null }, { seed: { a: 1 } }])(

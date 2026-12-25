@@ -8,7 +8,7 @@ export * from "./src/lib.ts";
  * Range of `@flowscripter/plugin-api` this plugin supports. It equals the `peerDependencies` range
  * and `flowscripter-plugin.pluginData.pluginApiVersion` in `package.json`.
  */
-export const PLUGIN_API_RANGE = "^2.2.0";
+export const PLUGIN_API_RANGE = "^3.0.0";
 
 /**
  * The plugin: one `FLOWSCRIPTER_DATASTORE` extension whose factory creates a
